@@ -76,13 +76,24 @@ export default function App() {
     setLeads(getCustomerLeads());
   }, []);
 
-  // Fetch initial data from VPS Express Backend and poll every 5 seconds for cross-browser sync
+  // Fetch initial data from VPS/Hosting Backend and poll every 5 seconds + on tab focus for cross-browser sync
   useEffect(() => {
     fetchServerData();
     const interval = setInterval(() => {
       fetchServerData();
     }, 5000);
-    return () => clearInterval(interval);
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        fetchServerData();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, []);
 
   // Listen to custom storage updates and browser window storage events
@@ -147,40 +158,54 @@ export default function App() {
     setViewMode('admin');
   };
 
-  // State update handlers
-  const handleUpdateSiteConfig = (updated: SiteConfig) => {
-    saveSiteConfig(updated);
+  // State update handlers (return server save result so forms can verify persistence)
+  const handleUpdateSiteConfig = async (updated: SiteConfig) => {
     setSiteConfig(updated);
+    const res = await saveSiteConfig(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
-  const handleUpdatePromotions = (updated: PromotionBanner[]) => {
-    savePromotions(updated);
+  const handleUpdatePromotions = async (updated: PromotionBanner[]) => {
     setPromotions(updated);
+    const res = await savePromotions(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
-  const handleUpdatePackages = (updated: SubscriptionPackage[]) => {
-    savePackages(updated);
+  const handleUpdatePackages = async (updated: SubscriptionPackage[]) => {
     setPackages(updated);
+    const res = await savePackages(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
-  const handleUpdateServices = (updated: InstallationService[]) => {
-    saveInstallationServices(updated);
+  const handleUpdateServices = async (updated: InstallationService[]) => {
     setServices(updated);
+    const res = await saveInstallationServices(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
-  const handleUpdateTestimonials = (updated: Testimonial[]) => {
-    saveTestimonials(updated);
+  const handleUpdateTestimonials = async (updated: Testimonial[]) => {
     setTestimonials(updated);
+    const res = await saveTestimonials(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
-  const handleUpdateCoverage = (updated: CoverageArea[]) => {
-    saveCoverageAreas(updated);
+  const handleUpdateCoverage = async (updated: CoverageArea[]) => {
     setCoverageAreas(updated);
+    const res = await saveCoverageAreas(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
-  const handleUpdateLeads = (updated: CustomerLead[]) => {
-    saveCustomerLeads(updated);
+  const handleUpdateLeads = async (updated: CustomerLead[]) => {
     setLeads(updated);
+    const res = await saveCustomerLeads(updated);
+    if (!res.ok) reloadAllData();
+    return res;
   };
 
   // If in Admin Mode, render full screen Admin Dashboard

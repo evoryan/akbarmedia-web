@@ -20,6 +20,9 @@ import {
   exportAllDataAsJSON,
   importAllDataFromJSON,
   resetAllDataToDefault,
+  getServerStatus,
+  fetchServerData,
+  SaveResult,
 } from '../../utils/storage';
 import {
   LayoutDashboard,
@@ -37,6 +40,8 @@ import {
   ExternalLink,
   ShieldCheck,
   FileJson,
+  Server,
+  RefreshCw,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -47,13 +52,13 @@ interface AdminDashboardProps {
   testimonials: Testimonial[];
   coverageAreas: CoverageArea[];
   leads: CustomerLead[];
-  onUpdateSiteConfig: (config: SiteConfig) => void;
-  onUpdatePromotions: (promos: PromotionBanner[]) => void;
-  onUpdatePackages: (pkgs: SubscriptionPackage[]) => void;
-  onUpdateServices: (services: InstallationService[]) => void;
-  onUpdateTestimonials: (testimonials: Testimonial[]) => void;
-  onUpdateCoverage: (areas: CoverageArea[]) => void;
-  onUpdateLeads: (leads: CustomerLead[]) => void;
+  onUpdateSiteConfig: (config: SiteConfig) => Promise<SaveResult> | void;
+  onUpdatePromotions: (promos: PromotionBanner[]) => Promise<SaveResult> | void;
+  onUpdatePackages: (pkgs: SubscriptionPackage[]) => Promise<SaveResult> | void;
+  onUpdateServices: (services: InstallationService[]) => Promise<SaveResult> | void;
+  onUpdateTestimonials: (testimonials: Testimonial[]) => Promise<SaveResult> | void;
+  onUpdateCoverage: (areas: CoverageArea[]) => Promise<SaveResult> | void;
+  onUpdateLeads: (leads: CustomerLead[]) => Promise<SaveResult> | void;
   onRefreshAllData: () => void;
   onExitAdmin: () => void;
 }
@@ -81,40 +86,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   >('leads');
 
   const [isDeployGuideOpen, setIsDeployGuideOpen] = useState(false);
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const serverStatus = getServerStatus();
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setStatusMessage({ text, type });
+    setTimeout(() => setStatusMessage(null), 4500);
+  };
+
+  const handleManualSync = async () => {
+    setIsManualSyncing(true);
+    const ok = await fetchServerData(true);
+    setIsManualSyncing(false);
+    if (ok) {
+      onRefreshAllData();
+      showToast('Data berhasil disinkronkan dari server.');
+    } else {
+      showToast('Gagal menyinkronkan data dari server. Periksa koneksi API.', 'error');
+    }
+  };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
       if (content) {
-        const ok = importAllDataFromJSON(content);
-        if (ok) {
-          alert('Berhasil mengimpor data backup JSON!');
+        const res = await importAllDataFromJSON(content);
+        if (res.ok) {
+          showToast('Berhasil mengimpor data backup JSON ke Server!');
           onRefreshAllData();
         } else {
-          alert('Gagal mengimpor file backup. Format file JSON tidak valid.');
+          showToast(res.error || 'Gagal mengimpor file backup. Format JSON tidak valid.', 'error');
         }
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
-  const handleResetData = () => {
-    if (
-      confirm(
-        'PERHATIAN: Tindakan ini akan mengembalikan seluruh data promosi, paket, testimoni, dan leads ke pengaturan awal default. Lanjutkan?'
-      )
-    ) {
-      resetAllDataToDefault();
-      onRefreshAllData();
-      alert('Data telah direset ke pengaturan awal default.');
+  const handleResetData = async () => {
+    const res = await resetAllDataToDefault();
+    onRefreshAllData();
+    if (res.ok) {
+      showToast('Seluruh data di Server telah direset ke pengaturan awal.');
+    } else {
+      showToast(res.error || 'Gagal mereset data di server.', 'error');
     }
   };
 
   const newLeadsCount = leads.filter((l) => l.status === 'Baru').length;
+
+  const engineLabel =
+    serverStatus.serverMode === 'php_hosting'
+      ? 'PHP Hosting (db.json)'
+      : 'VPS Node (db.json)';
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-['Plus_Jakarta_Sans',sans-serif] pb-20">
@@ -127,16 +156,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-base font-black text-white">
                     {siteConfig.companyName}
                   </span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500 text-slate-950">
                     CMS ADMIN
                   </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold border flex items-center gap-1.5 ${
+                      serverStatus.serverMode === 'error'
+                        ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                        : serverStatus.isSaving
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        : serverStatus.serverMode === 'connecting' || !serverStatus.hasSyncedOnce
+                        ? 'bg-slate-800 text-slate-300 border-slate-700'
+                        : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    }`}
+                  >
+                    <Server className="w-3 h-3" />
+                    <span>
+                      {serverStatus.isSaving
+                        ? `Menyimpan ke ${engineLabel}...`
+                        : serverStatus.serverMode === 'error'
+                        ? 'Gagal Terhubung ke API Server'
+                        : serverStatus.serverMode === 'connecting' || !serverStatus.hasSyncedOnce
+                        ? 'Menghubungkan ke server...'
+                        : `Tersimpan di ${engineLabel}${
+                            serverStatus.lastSyncTime ? ` • Sync ${serverStatus.lastSyncTime}` : ''
+                          }`}
+                    </span>
+                  </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Panel Pengelolaan Konten Promosi & Data Pelanggan
+                  Data tersimpan di server ({engineLabel}) & sinkron otomatis pada domain yang sama
                 </p>
               </div>
             </div>
@@ -144,11 +197,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Quick Actions */}
             <div className="flex items-center gap-2">
               <button
+                onClick={handleManualSync}
+                disabled={isManualSyncing}
+                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center gap-1.5 disabled:opacity-60"
+                title="Ambil data terbaru dari server"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isManualSyncing ? 'animate-spin' : ''}`} />
+                <span className="hidden md:inline">Sync</span>
+              </button>
+
+              <button
                 onClick={() => setIsDeployGuideOpen(true)}
                 className="px-3.5 py-2 bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white rounded-xl text-xs font-bold transition-all border border-red-500/30 flex items-center gap-1.5"
               >
                 <UploadCloud className="w-4 h-4" />
-                <span className="hidden sm:inline">Panduan Deploy Hosting</span>
+                <span className="hidden sm:inline">Panduan Deploy VPS</span>
               </button>
 
               <button
@@ -193,6 +256,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        {serverStatus.lastError && (
+          <div className="mb-6 p-4 rounded-2xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-bold flex items-center justify-between">
+            <span>{serverStatus.lastError}</span>
+          </div>
+        )}
+
+        {statusMessage && (
+          <div
+            className={`mb-6 p-4 rounded-2xl border text-xs font-bold flex items-center justify-between ${
+              statusMessage.type === 'error'
+                ? 'bg-red-500/20 border-red-500/40 text-red-300'
+                : 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+            }`}
+          >
+            <span>{statusMessage.text}</span>
+            <button
+              onClick={() => setStatusMessage(null)}
+              className={
+                statusMessage.type === 'error'
+                  ? 'text-red-400 hover:text-white ml-4'
+                  : 'text-emerald-400 hover:text-white ml-4'
+              }
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Metric Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between">

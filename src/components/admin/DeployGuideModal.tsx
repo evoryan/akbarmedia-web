@@ -40,16 +40,16 @@ export const DeployGuideModal: React.FC<DeployGuideModalProps> = ({
       cmd: `curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -\nsudo apt update && sudo apt install -y nodejs nginx git\nsudo npm install -g pm2`,
     },
     {
-      title: '2. Clone / Upload Source Code & Install Package',
-      cmd: `cd /var/www\n# Clone repo / upload folder project\ncd akbar-media-group\nnpm install\nnpm run build`,
+      title: '2. Clone / Upload Source Code, Set Izin Tulis (chmod), & Build',
+      cmd: `cd /var/www\n# Clone repo / upload seluruh folder project (JANGAN hanya upload folder dist!)\ncd akbar-media-group\nsudo chmod -R 775 /var/www/akbar-media-group\nnpm install\nnpm run build`,
     },
     {
-      title: '3. Jalankan Application Server dengan PM2 (Background)',
-      cmd: `NODE_ENV=production pm2 start "npx tsx server.ts" --name "akbar-media-app"\npm2 save\npm2 startup`,
+      title: '3. Jalankan Backend Server (server.ts) dengan PM2',
+      cmd: `NODE_ENV=production pm2 start "npm start" --name "akbar-media-app"\npm2 save\npm2 startup`,
     },
     {
-      title: '4. Konfigurasi Nginx Reverse Proxy (/etc/nginx/sites-available/akbar-media)',
-      cmd: `server {\n    listen 80;\n    server_name domainanda.com www.domainanda.com;\n\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection 'upgrade';\n        proxy_set_header Host $host;\n        proxy_cache_bypass $http_upgrade;\n    }\n}`,
+      title: '4. PENTING: Konfigurasi Nginx Reverse Proxy ke Port 3000 (JANGAN arahkan root ke /dist)',
+      cmd: `server {\n    listen 80;\n    server_name domainanda.com www.domainanda.com;\n\n    # PENTING: Gunakan proxy_pass ke port 3000 agar API /api/* dan db.json berjalan!\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection 'upgrade';\n        proxy_set_header Host $host;\n        proxy_cache_bypass $http_upgrade;\n    }\n}`,
     },
     {
       title: '5. Aktifkan Nginx & SSL HTTPS Gratis (Certbot)',
@@ -164,10 +164,13 @@ export const DeployGuideModal: React.FC<DeployGuideModalProps> = ({
                 <span className="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center text-xs">
                   2
                 </span>
-                <span>Upload Ke public_html</span>
+                <span>Upload Ke public_html (Otomatis Simpan Data di Server Hosting)</span>
               </div>
               <p className="text-slate-400 pl-8">
                 Upload seluruh isi folder <strong className="text-white">dist</strong> langsung ke folder <code>public_html</code> pada File Manager cPanel/Hostinger Anda.
+              </p>
+              <p className="text-emerald-400 pl-8 text-[11px] font-semibold">
+                ✓ Di dalam folder <code>dist</code> sudah termasuk file <code>api.php</code> yang otomatis menyimpan seluruh perubahan CMS ke file <code>db.json</code> di server hosting Anda (bukan di lokal browser), sehingga data langsung sinkron di semua browser dan HP pelanggan!
               </p>
             </div>
           </div>

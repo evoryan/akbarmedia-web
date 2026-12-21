@@ -29,12 +29,17 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
   const [comment, setComment] = useState('');
   const [rating, setRating] = useState(5);
   const [submittedMessage, setSubmittedMessage] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const approvedTestimonials = testimonials.filter((t) => t.isApproved);
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !comment) return;
+
+    setIsSubmitting(true);
+    setSubmitError(null);
 
     const newTestimonial: Testimonial = {
       id: 'testi-' + Date.now(),
@@ -49,12 +54,18 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
         year: 'numeric',
       }),
       verified: true,
-      isApproved: true, // auto approve in client demo
+      isApproved: true,
     };
 
     const updated = [newTestimonial, ...testimonials];
-    saveTestimonials(updated);
+    const res = await saveTestimonials(updated);
     onRefreshData();
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setSubmitError(res.error || 'Gagal menyimpan ulasan ke server. Silakan coba lagi.');
+      return;
+    }
 
     setSubmittedMessage(true);
     setTimeout(() => {
@@ -177,6 +188,11 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
               </div>
             ) : (
               <form onSubmit={handleSubmitReview} className="space-y-4">
+                {submitError && (
+                  <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-bold">
+                    {submitError}
+                  </div>
+                )}
                 <div>
                   <label className="text-xs font-bold text-slate-300 block mb-1">
                     Nama Lengkap Anda:
@@ -257,9 +273,10 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition-all shadow-md"
+                  disabled={isSubmitting}
+                  className="w-full py-3 bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-all shadow-md"
                 >
-                  Kirim Ulasan Testimoni
+                  {isSubmitting ? 'Menyimpan Ulasan...' : 'Kirim Ulasan Testimoni'}
                 </button>
               </form>
             )}

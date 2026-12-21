@@ -24,6 +24,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const [areaDistrict, setAreaDistrict] = useState('Demak Kota');
   const [notes, setNotes] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
 
   const title =
     'title' in packageOrService ? packageOrService.title : 'Layanan Pemasangan';
@@ -35,12 +36,13 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       ? packageOrService.priceText
       : 'Harga Sesuai Survey';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone) return;
+    setSaveWarning(null);
 
-    // Add customer lead
-    addCustomerLead({
+    // Add customer lead to server database
+    const res = await addCustomerLead({
       name,
       phone,
       address,
@@ -51,6 +53,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({
     });
 
     if (onRefreshLeads) onRefreshLeads();
+    if (!res.ok) {
+      setSaveWarning(
+        res.error || 'Data belum tersimpan di server, tetapi pesan WhatsApp tetap dibuka.'
+      );
+    }
 
     const waMsg = `Halo Akbar Media Group, saya mau mendaftar paket/layanan berikut:
 - Paket / Layanan: ${title} (${priceFormatted})
@@ -66,7 +73,7 @@ Mohon bantuan proses pendaftaran & survey teknisnya. Terima kasih!`;
 
     setTimeout(() => {
       onClose();
-    }, 2500);
+    }, 3000);
   };
 
   return (
@@ -96,7 +103,9 @@ Mohon bantuan proses pendaftaran & survey teknisnya. Terima kasih!`;
             <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
             <h3 className="text-lg font-bold text-white">Form Order Berhasil Diisi!</h3>
             <p className="text-xs text-slate-300">
-              Pesan WhatsApp telah disiapkan. Halaman WhatsApp akan terbuka secara otomatis untuk konfirmasi dengan Customer Service.
+              {saveWarning
+                ? saveWarning
+                : 'Data telah tersimpan di server & pesan WhatsApp telah disiapkan untuk konfirmasi dengan Customer Service.'}
             </p>
           </div>
         ) : (

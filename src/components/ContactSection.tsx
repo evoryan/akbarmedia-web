@@ -29,13 +29,15 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   const [serviceInterest, setServiceInterest] = useState('Pasang Internet Rumahan');
   const [notes, setNotes] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
 
-  const handleSubmitLead = (e: React.FormEvent) => {
+  const handleSubmitLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone) return;
+    setSaveWarning(null);
 
-    // Save lead into local storage
-    addCustomerLead({
+    // Save lead to VPS / Hosting server database
+    const res = await addCustomerLead({
       name,
       phone,
       address,
@@ -45,6 +47,11 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
     });
 
     if (onRefreshLeads) onRefreshLeads();
+    if (!res.ok) {
+      setSaveWarning(
+        res.error || 'Data belum tersimpan di server, tetapi pesan WhatsApp tetap dibuka.'
+      );
+    }
 
     const waMsg = `Halo Akbar Media Group, saya mengisi form pendaftaran di website:
 - Nama: ${name}
@@ -61,11 +68,12 @@ Mohon bantuan survey lokasi & pendaftarannya. Terima kasih!`;
 
     setTimeout(() => {
       setSubmitted(false);
+      setSaveWarning(null);
       setName('');
       setPhone('');
       setAddress('');
       setNotes('');
-    }, 3000);
+    }, 3500);
   };
 
   return (
@@ -169,7 +177,9 @@ Mohon bantuan survey lokasi & pendaftarannya. Terima kasih!`;
                 <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
                 <h4 className="text-lg font-bold text-white">Pendaftaran Berhasil Terkirim!</h4>
                 <p className="text-xs text-emerald-300">
-                  Data Anda telah tersimpan di sistem customer dan halaman WhatsApp telah dibuka. Tim teknisi Akbar Media Group akan segera menghubungi Anda.
+                  {saveWarning
+                    ? saveWarning
+                    : 'Data Anda telah tersimpan di sistem server dan halaman WhatsApp telah dibuka. Tim teknisi Akbar Media Group akan segera menghubungi Anda.'}
                 </p>
               </div>
             ) : (

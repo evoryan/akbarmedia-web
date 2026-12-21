@@ -1,0 +1,32 @@
+# Akbar Media Group - Shared Hosting (Apache / LiteSpeed / cPanel) Rules
+
+# Blokir akses publik langsung ke db.json (berisi data pelanggan & PIN CMS)
+<FilesMatch "^(db\.json|.*\.tmp|.*\.probe)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Pastikan api.php tidak di-cache oleh browser, LiteSpeed, atau proxy
+<Files "api.php">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </IfModule>
+</Files>
+
+# SPA routing untuk React (jangan arahkan api.php atau file aset ke index.html)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteRule ^api\.php$ - [L]
+  RewriteRule ^index\.html$ - [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule . /index.html [L]
+</IfModule>
